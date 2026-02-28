@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>数字计算小游戏</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: "微软雅黑", Arial, sans-serif;
+    }
+
+    body {
+      background-color: #f0f8ff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 50px;
+      min-height: 100vh;
+    }
+
+    .game-container {
+      background-color: white;
+      padding: 30px;
+      border-radius: 15px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.1);
+      width: 80%;
+      max-width: 800px;
+    }
+
+    .question-area {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      margin-bottom: 30px;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .question-item {
+      min-width: 80px;
+      text-align: center;
+      padding: 10px;
+      border-bottom: none;
+    }
+
+    .hidden-item {
+      color: #e74c3c;
+      font-weight: bold;
+      font-size: 36px;
+    }
+
+    .btn-group {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    button {
+      padding: 12px 24px;
+      font-size: 18px;
+      background-color: #3498db;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+
+    button:hover {
+      background-color: #2980b9;
+    }
+
+    /* 背景音乐按钮样式 */
+    #musicBtn {
+      background-color: #2ecc71;
+    }
+
+    #musicBtn:hover {
+      background-color: #27ae60;
+    }
+
+    #musicBtn.pause {
+      background-color: #e74c3c;
+    }
+
+    #musicBtn.pause:hover {
+      background-color: #c0392b;
+    }
+
+    .input-area {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+
+    #answerInput {
+      width: 200px;
+      height: 50px;
+      font-size: 24px;
+      text-align: center;
+      border: 2px solid #bdc3c7;
+      border-radius: 8px;
+      outline: none;
+    }
+
+    #answerInput:focus {
+      border-color: #3498db;
+    }
+
+    .tip-text {
+      font-size: 24px;
+      text-align: center;
+      min-height: 30px;
+      margin-top: 20px;
+    }
+
+    .correct {
+      color: #27ae60;
+      font-weight: bold;
+    }
+
+    .wrong {
+      color: #e74c3c;
+      font-weight: bold;
+    }
+
+    .fireworks {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 9999;
+    }
+  </style>
+</head>
+<body>
+<div class="game-container">
+  <div class="question-area">
+    <div id="num1" class="question-item">0</div>
+    <div id="operator" class="question-item">+</div>
+    <div id="num2" class="question-item">0</div>
+    <div class="question-item">=</div>
+    <div id="num3" class="question-item">0</div>
+  </div>
+
+  <div class="btn-group">
+    <button id="generateBtn">生成题目</button>
+    <button id="checkBtn">展示结果</button>
+    <!-- 背景音乐开关按钮 -->
+    <button id="musicBtn">关闭背景音乐</button>
+  </div>
+
+  <div class="input-area">
+    <label for="answerInput">请填入空缺内容：</label>
+    <input type="text" id="answerInput" placeholder="输入答案">
+  </div>
+
+  <div id="tipText" class="tip-text"></div>
+</div>
+
+<div class="fireworks" id="fireworks"></div>
+
+<!-- 音频元素（隐藏） -->
+<audio id="correctSound" preload="auto">
+  <source src="./success.wav" type="audio/mpeg">
+</audio>
+<audio id="wrongSound" preload="auto">
+  <source src="./error.wav" type="audio/mpeg">
+</audio>
+<audio id="bgMusic" loop preload="auto">
+  <source src="./bgm.wav" type="audio/mpeg">
+</audio>
+
+<script>
+  let questionData = {
+    num1: 0,
+    num2: 0,
+    operator: "+",
+    num3: 0,
+    hiddenKey: "",
+    correctAnswer: ""
+  };
+
+  // 状态标记：0=未出题 1=已出题待答 2=已答对
+  let gameState = 0;
+  // 背景音乐状态
+  let bgMusicPlaying = true;
+
+  // DOM元素获取
+  const num1El = document.getElementById('num1');
+  const operatorEl = document.getElementById('operator');
+  const num2El = document.getElementById('num2');
+  const num3El = document.getElementById('num3');
+  const generateBtn = document.getElementById('generateBtn');
+  const checkBtn = document.getElementById('checkBtn');
+  const answerInput = document.getElementById('answerInput');
+  const tipText = document.getElementById('tipText');
+  const fireworks = document.getElementById('fireworks');
+  const musicBtn = document.getElementById('musicBtn');
+
+  // 音频元素
+  const correctSound = document.getElementById('correctSound');
+  const wrongSound = document.getElementById('wrongSound');
+  const bgMusic = document.getElementById('bgMusic');
+
+  const operators = ['+', '-', '*', '/'];
+  // 数字最大值限制
+  const MAX_NUM = 99;
+
+  // 初始化背景音乐（需用户交互后播放，浏览器规则）
+  function initAudio() {
+    // 首次点击页面任意位置后播放背景音乐
+    document.addEventListener('click', function playBgMusic() {
+      if (bgMusicPlaying) {
+        bgMusic.volume = 0.3; // 背景音乐音量30%
+        bgMusic.play().catch(err => console.log('背景音乐播放失败:', err));
+      }
+      // 只执行一次
+      document.removeEventListener('click', playBgMusic);
+    }, { once: true });
+  }
+
+  // 播放音效
+  function playSound(audioElement) {
+    audioElement.currentTime = 0; // 重置播放位置
+    audioElement.volume = 0.8;    // 音效音量80%
+    audioElement.play().catch(err => console.log('音效播放失败:', err));
+  }
+
+  // 切换背景音乐状态
+  function toggleBgMusic() {
+    bgMusicPlaying = !bgMusicPlaying;
+    if (bgMusicPlaying) {
+      bgMusic.play();
+      musicBtn.textContent = "关闭背景音乐";
+      musicBtn.classList.remove('pause');
+    } else {
+      bgMusic.pause();
+      musicBtn.textContent = "开启背景音乐";
+      musicBtn.classList.add('pause');
+    }
+  }
+
+  // 生成指定范围内的随机数（1~MAX_NUM）
+  function getRandomNum() {
+    return Math.floor(Math.random() * MAX_NUM) + 1;
+  }
+
+  // 计算结果，确保所有数字都小于1000
+  function calculateResult(operator) {
+    let result = 0;
+    let num1 = questionData.num1;
+    let num2 = questionData.num2;
+    switch (operator) {
+      case '+':
+        // 加法：确保和小于1000，若超过则重新生成num2
+        result = num1 + num2;
+         while(result > MAX_NUM) {
+          num2 = Math.floor(Math.random() * (MAX_NUM - num1)) + 1;
+          result = num1 + num2;
+          questionData.num2 = num2; // 更新num2
+        }
+        break;
+      case '-':
+        // 减法：确保结果非负
+        result = num1 - num2;
+        if (result < 0){
+          tmp = num1;
+          num1 = num2;
+          num2 = tmp;
+          result = num1 - num2;
+        }
+        questionData.num1 = num1;
+        questionData.num2 = num2;
+        break;
+      case '*':
+        // 乘法：确保乘积小于1000，若超过则重新生成num2
+        result = num1 * num2;
+        while (result > MAX_NUM) {
+          num2 = Math.floor(Math.random() * 30) + 1; // 缩小范围避免乘积过大
+          num1 = Math.floor(Math.random() * 30)+1;
+          result = num1 * num2;
+        }
+        questionData.num2 = num2; // 更新num2
+        questionData.num1 = num1; // 更新num1
+        break;
+      case '/':
+        // 除法：确保被除数、除数、商都小于1000，且能整除
+        // 思路：先确定商和除数，再计算被除数（被除数=商×除数）
+        const quotient = getRandomNum(); // 商（num3）
+        const divisor = Math.floor(Math.random() * Math.min(quotient, MAX_NUM/10)) + 1; // 除数（num2）
+        const dividend = quotient * divisor; // 被除数（num1）
+        console.info('商：', quotient, '除数：', divisor, '被除数：', dividend);
+        // 确保被除数小于1000
+        while (dividend > MAX_NUM) {
+          return calculateResult( '/'); // 重新计算
+        }
+
+        // 更新数值
+        questionData.num1 = dividend;
+        questionData.num2 = divisor;
+        result = quotient;
+        break;
+    }
+    return result;
+  }
+
+  function generateQuestion() {
+    resetStyle();
+    questionData.num1 = getRandomNum();
+    questionData.num2 = getRandomNum();
+    questionData.operator = operators[Math.floor(Math.random() * 4)];
+    questionData.num3 = calculateResult(  questionData.operator);
+
+    let num4 = Number(eval(questionData.num1+questionData.operator+questionData.num2));
+    console.log(questionData.num1+questionData.operator+questionData.num2);
+    console.log(num4);
+    // 最终校验：确保所有数字都小于1000
+    if (questionData.num1 > MAX_NUM || questionData.num2 > MAX_NUM || questionData.num3 > MAX_NUM) {
+      // 若有数字超出范围，重新生成题目
+      console.log('超出范围，重新生成题目')
+      generateQuestion();
+      return;
+    }
+
+    const keys = ['num1', 'operator', 'num2', 'num3'];
+    const hide = keys[Math.floor(Math.random() * 4)];
+
+    questionData = {
+      num1: questionData.num1,
+      operator: questionData.operator,
+      num2: questionData.num2,
+      num3: questionData.num3,
+      hiddenKey: hide,
+      correctAnswer: hide === 'operator' ?  questionData.operator : String(
+              hide === 'num1' ? questionData.num1 : hide === 'num2' ? questionData.num2 : questionData.num3
+      )
+    };
+
+    num1El.textContent = hide === 'num1' ? '？' : questionData.num1;
+    operatorEl.textContent = hide === 'operator' ? '？' :  questionData.operator;
+    num2El.textContent = hide === 'num2' ? '？' : questionData.num2;
+    num3El.textContent = hide === 'num3' ? '？' : questionData.num3;
+
+    num1El.classList.toggle('hidden-item', hide === 'num1');
+    operatorEl.classList.toggle('hidden-item', hide === 'operator');
+    num2El.classList.toggle('hidden-item', hide === 'num2');
+    num3El.classList.toggle('hidden-item', hide === 'num3');
+
+    answerInput.value = '';
+    tipText.textContent = '';
+    gameState = 1;
+  }
+
+  function checkAnswer() {
+    const user = answerInput.value.trim();
+    const correct = questionData.correctAnswer;
+    if (!user) {
+      tipText.textContent = '请输入答案！';
+      tipText.className = 'tip-text wrong';
+      return;
+    }
+
+    let ok = false;
+    if (questionData.hiddenKey === 'operator') {
+      ok = user === correct;
+    } else {
+      ok = Number(user) === Number(correct);
+    }
+
+    if (ok) {
+      tipText.textContent = '回答正确！🎉';
+      tipText.className = 'tip-text correct';
+      playSound(correctSound); // 播放答对音效
+      createFireworks();
+      gameState = 2;
+    } else {
+      tipText.textContent = '再接再厉！正确：' + correct;
+      tipText.className = 'tip-text wrong';
+      playSound(wrongSound); // 播放答错音效
+      gameState = 1;
+    }
+  }
+
+  function resetStyle() {
+    [num1El, operatorEl, num2El, num3El].forEach(e => e.classList.remove('hidden-item'));
+    tipText.className = 'tip-text';
+  }
+
+  function createFireworks() {
+    fireworks.innerHTML = '';
+    let n = Math.floor(Math.random()*10)+10;
+    for(let i=0;i<n;i++){
+      const p = document.createElement('div');
+      const s = Math.random()*10+5;
+      const c = `rgb(${Math.random()*255|0},${Math.random()*255|0},${Math.random()*255|0})`;
+      p.style.cssText = `
+                    position:absolute; left:${Math.random()*100}%; top:${Math.random()*100}%;
+                    width:${s}px; height:${s}px; border-radius:50%; background:${c};
+                    animation:firework 1.5s forwards;
+                `;
+      fireworks.appendChild(p);
+      setTimeout(()=>p.remove(),1500);
+    }
+  }
+
+  const style = document.createElement('style');
+  style.innerHTML = `@keyframes firework{0%{transform:scale(0);opacity:1}50%{transform:scale(1.5);opacity:.8}100%{transform:scale(0);opacity:0}}`;
+  document.head.appendChild(style);
+
+  // 事件绑定
+  generateBtn.addEventListener('click', generateQuestion);
+  checkBtn.addEventListener('click', checkAnswer);
+  musicBtn.addEventListener('click', toggleBgMusic);
+
+  // 空格触发逻辑
+  document.addEventListener('keydown', e => {
+    if (e.code !== 'Space' && e.code !== 'Enter') return;
+    e.preventDefault();
+
+    if (gameState === 0) {
+      generateQuestion();
+    } else if (gameState === 1) {
+      checkAnswer();
+    } else if (gameState === 2) {
+      generateQuestion();
+    }
+  });
+
+  // 初始化音频
+  initAudio();
+</script>
+</body>
+</html>
